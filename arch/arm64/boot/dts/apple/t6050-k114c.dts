@@ -38,6 +38,197 @@
 #include "t6050-peripherals.dtsi"
 #include "t6050-media.dtsi"
 
+/*
+ * The PMP (ADT pmp0, /chosen, /arm-io/pmgr), as on the J714s and the K116s: iBoot loads its
+ * firmware and the driver starts it with these boot arguments and the firmware properties in
+ * the tunables file. Its report tells it which devices are on; it then votes DCS and the
+ * fabric for GPU load itself, and the PMC honours that next to the CLPC. The report, the
+ * PMP's vote and the GPU's request are enabled together, so the GPU never waits on a
+ * disabled report.
+ */
+&ps_pms {
+	status = "okay";
+};
+
+&ps_pmp {
+	status = "okay";
+};
+
+&ps_pms_sram {
+	status = "okay";
+};
+
+&pmp0_dart {
+	status = "okay";
+};
+
+&pmp0_mbox {
+	status = "okay";
+};
+
+&pmp0 {
+	/* K114c ADT /chosen board-id, dram-vendor-id */
+	apple,board-id = <T6050_K_BOARD_ID>;
+	apple,dram-vendor-id = <1>;
+	/* K114c ADT /arm-io/pmgr pmc, pmc-pmgr */
+	apple,pmc = <1>;
+	apple,pmc-pmgr = <63>;
+	status = "okay";
+};
+
+&pmp0_report {
+	status = "okay";
+};
+
+&pmc {
+	/* PMP, CLPC and AP agents, once the PMP runs */
+	apple,static-voters = <0 1 3>;
+	apple,pmp = <&pmp0>;
+};
+
+/*
+ * As t6050-j714c.dts: the GPU on the PMP's GFX report entry (report@f, on ps_gfx), so the PMP
+ * is told the GPU is on only while it is powered.
+ */
+&sgx {
+	power-domains = <&pmp0_gfx>;
+};
+
+/*
+ * The M5 Max PMP firmware properties. The K114c ADT iop-pmp0-nub matches all but two of them
+ * byte for byte: this die's AGX DVFS state voltages (the same values as its sgx perf-states1)
+ * and the firmware segment ranges, which follow.
+ */
+#include "t6050-max-pmp-tunables.dtsi"
+
+&pmp0 {
+	apple,tunable-agx-dvfs-state-voltages = [7d 00 00 00 8a 02 00 00 8f 02 00 00
+		99 02 00 00 cb 02 00 00 d5 02 00 00 f8 02 00 00 11 03 00 00 1b 03 00 00
+		39 03 00 00 61 03 00 00 89 03 00 00 e3 03 00 00 f7 03 00 00 7d 00 00 00
+		7d 00 00 00];
+	apple,tunable-segment-ranges = [00 00 50 84 02 00 00 00 00 00 00 01 00 00 00 00
+		00 00 50 84 02 00 00 00 00 60 05 00 03 00 00 00 00 60 55 84 02 00 00 00
+		00 60 05 01 00 00 00 00 00 60 55 84 02 00 00 00 00 b0 09 00 06 00 00 00
+		00 80 eb 01 00 01 00 00 00 00 10 01 00 00 00 00 00 00 00 00 00 01 00 00
+		00 20 01 00 01 00 00 00];
+};
+
+/*
+ * The speakers, through the AOP as on J813: the six SN012776 speaker amps on admac-base-ns
+ * TX0, their voltage and current sense on RX0 (ADT iop-audio-controller). The jack, the
+ * card and the AOP are the chassis' (t6050-k114.dtsi).
+ *
+ * The amps (ADT /arm-io/i2c1/audio-speaker* and /arm-io/i2c3/audio-speaker*) share
+ * one shutdown line, AP pin 107 (function-reset of the first), and one fault
+ * interrupt, pin 106. The ADT's speaker-config gives amp N playback slot N, its
+ * voltage sense in slot 4N and current sense in 4N+2, in the order of the first
+ * amp's speakerN: left woofer 1, right woofer 1, left woofer 2, right woofer 2,
+ * left tweeter, right tweeter. The firmware's speaker frame is 250 BCLKs of 12 MHz
+ * (ADT audio-speaker stream), which the amps' ratio detection rejects.
+ */
+/ {
+	speaker_sdz: regulator-sn012776-sdz {
+		compatible = "regulator-fixed";
+		regulator-name = "sn012776-sdz";
+		gpios = <&pinctrl_ap 107 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+	};
+};
+
+&i2c1 {
+	status = "okay";
+
+	speaker_left_woof1: codec@38 {
+		compatible = "ti,sn012776", "ti,tas2764";
+		reg = <0x38>;
+		SDZ-supply = <&speaker_sdz>;
+		apple,sdz-group-fail-closed;
+		#sound-dai-cells = <0>;
+		sound-name-prefix = "Left Woofer 1";
+		interrupts-extended = <&pinctrl_ap 106 IRQ_TYPE_LEVEL_LOW>;
+		ti,imon-slot-no = <2>;
+		ti,vmon-slot-no = <0>;
+		ti,bclk-ratio = <250>;
+	};
+
+	speaker_left_woof2: codec@39 {
+		compatible = "ti,sn012776", "ti,tas2764";
+		reg = <0x39>;
+		SDZ-supply = <&speaker_sdz>;
+		apple,sdz-group-fail-closed;
+		#sound-dai-cells = <0>;
+		sound-name-prefix = "Left Woofer 2";
+		interrupts-extended = <&pinctrl_ap 106 IRQ_TYPE_LEVEL_LOW>;
+		ti,imon-slot-no = <10>;
+		ti,vmon-slot-no = <8>;
+		ti,bclk-ratio = <250>;
+	};
+
+	speaker_left_tweet: codec@3a {
+		compatible = "ti,sn012776", "ti,tas2764";
+		reg = <0x3a>;
+		SDZ-supply = <&speaker_sdz>;
+		apple,sdz-group-fail-closed;
+		#sound-dai-cells = <0>;
+		sound-name-prefix = "Left Tweeter";
+		interrupts-extended = <&pinctrl_ap 106 IRQ_TYPE_LEVEL_LOW>;
+		ti,imon-slot-no = <18>;
+		ti,vmon-slot-no = <16>;
+		ti,bclk-ratio = <250>;
+	};
+};
+
+/* The I2C power states have no described parent (SIO), as for i2c1 and i2c2 */
+&ps_i2c3 {
+	/delete-property/ power-domains;
+	status = "okay";
+};
+
+&i2c3 {
+	/* The ADT gives i2c1, i2c2 and i2c3 the same clock-ids (4) */
+	clocks = <&clkref>;
+	status = "okay";
+
+	speaker_right_woof1: codec@3b {
+		compatible = "ti,sn012776", "ti,tas2764";
+		reg = <0x3b>;
+		SDZ-supply = <&speaker_sdz>;
+		apple,sdz-group-fail-closed;
+		#sound-dai-cells = <0>;
+		sound-name-prefix = "Right Woofer 1";
+		interrupts-extended = <&pinctrl_ap 106 IRQ_TYPE_LEVEL_LOW>;
+		ti,imon-slot-no = <6>;
+		ti,vmon-slot-no = <4>;
+		ti,bclk-ratio = <250>;
+	};
+
+	speaker_right_woof2: codec@3c {
+		compatible = "ti,sn012776", "ti,tas2764";
+		reg = <0x3c>;
+		SDZ-supply = <&speaker_sdz>;
+		apple,sdz-group-fail-closed;
+		#sound-dai-cells = <0>;
+		sound-name-prefix = "Right Woofer 2";
+		interrupts-extended = <&pinctrl_ap 106 IRQ_TYPE_LEVEL_LOW>;
+		ti,imon-slot-no = <14>;
+		ti,vmon-slot-no = <12>;
+		ti,bclk-ratio = <250>;
+	};
+
+	speaker_right_tweet: codec@3d {
+		compatible = "ti,sn012776", "ti,tas2764";
+		reg = <0x3d>;
+		SDZ-supply = <&speaker_sdz>;
+		apple,sdz-group-fail-closed;
+		#sound-dai-cells = <0>;
+		sound-name-prefix = "Right Tweeter";
+		interrupts-extended = <&pinctrl_ap 106 IRQ_TYPE_LEVEL_LOW>;
+		ti,imon-slot-no = <22>;
+		ti,vmon-slot-no = <20>;
+		ti,bclk-ratio = <250>;
+	};
+};
+
 /* The 14-inch chassis: the Neural Engine, pins, the jack, the card and the AOP */
 #include "t6050-k114.dtsi"
 
