@@ -60,6 +60,33 @@
 		height-mm = <181>;
 		status = "disabled";
 	};
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		/*
+		 * iBoot pre-loads the personalized firmware (__TEXT;__DATA).
+		 * The loader fills reg from this boot's ane0 segment-ranges,
+		 * renames each node to its physical address and enables it with
+		 * the ANE, its DARTs and its power domains, so these stay
+		 * disabled until then — as on the t6041/t6050/t8140 boards.
+		 */
+		ane_fw_text: ane-firmware-text@0 {
+			compatible = "apple,asc-mem";
+			reg = <0 0 0 0>;
+			no-map;
+			status = "disabled";
+		};
+
+		ane_fw_data: ane-firmware-data@0 {
+			compatible = "apple,asc-mem";
+			reg = <0 0 0 0>;
+			no-map;
+			status = "disabled";
+		};
+	};
 };
 
 &sound_jack {
@@ -307,5 +334,7 @@
 };
 
 &ane {
+	memory-region = <&ane_fw_text>, <&ane_fw_data>;
+	memory-region-names = "firmware-text", "firmware-data";
 	status = "okay";
 };
