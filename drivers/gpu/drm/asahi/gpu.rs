@@ -1638,9 +1638,13 @@ extern "C" {
 #[versions(AGX)]
 impl Gpu for GpuManager::ver {
     /// Render commands may order their dependencies on earlier renders after
-    /// their vertex half only (DRM_ASAHI_RENDER_FRAGMENT_BARRIERS).
+    /// their vertex half only (DRM_ASAHI_RENDER_FRAGMENT_BARRIERS). The submit
+    /// path returns once a job is armed, so the queues already meet the
+    /// DRM_ASAHI_QUEUE_CREATE_ASYNC_SUBMIT contract and take the flag
+    /// (DRM_ASAHI_FEATURE_ASYNC_SUBMIT).
     fn backend_feature_flags(&self) -> u64 {
         u64::from(uapi::drm_asahi_feature_DRM_ASAHI_FEATURE_FRAGMENT_BARRIERS)
+            | uapi::DRM_ASAHI_FEATURE_ASYNC_SUBMIT as u64
     }
 
     /// A light submission completes in tens of microseconds, so its submitter

@@ -1006,6 +1006,13 @@ impl Queue for Queue::ver {
         self.wait_submitted();
     }
 
+    /// The submit path already returns once the job is armed and pushed to
+    /// the scheduler (`job.push()` below); its out-syncs signal on the job
+    /// fence at retire. The flag records the opt-in and needs no state.
+    fn set_async_submit(&mut self) -> Result {
+        Ok(())
+    }
+
     fn submit<'drm>(
         &mut self,
         reg_data: &AsahiRegData<'drm>,
