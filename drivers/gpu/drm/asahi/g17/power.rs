@@ -3,9 +3,18 @@
 //! Work-based firmware performance effort. Idle power gating is managed separately by the
 //! device-control ring; this input never keeps an otherwise idle GPU powered.
 
-use core::sync::atomic::AtomicU32;
+use core::sync::atomic::{AtomicU32, Ordering};
 
 pub(super) const FULL_EFFORT: u32 = 0x10000;
+
+/// The `aurora-g17/effort_floor` knob: the minimum effort every published
+/// effort update clamps up to while nonzero. `0` releases the floor.
+pub(super) static EFFORT_FLOOR: AtomicU32 = AtomicU32::new(0);
+
+/// The current effort floor, clamped to the legal range.
+pub(super) fn effort_floor() -> u32 {
+    EFFORT_FLOOR.load(Ordering::Relaxed).min(FULL_EFFORT)
+}
 pub(super) const IDLE_HOLD_NS: u64 = 16_000_000;
 
 /// The firmware's idle power-off delay as measured on T6040/25G83: the cores power off 2 ms after

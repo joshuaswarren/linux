@@ -84,6 +84,7 @@ use core::sync::atomic::{
 use kernel::{
     c_str,
     device::{self, Core},
+    fmt,
     drm::gem::shmem,
     impl_has_delayed_work, impl_has_work,
     io::{
@@ -1003,6 +1004,16 @@ impl Firmware {
         Self::apply_shared_effort(&self.init, &mut self.effort, &self.port, effort)
     }
 
+    /// Sets the effort floor published on every effort update (`aurora-g17/effort_floor`):
+    /// `scaled` in 0..=[`power::FULL_EFFORT`], `0` releases the floor.
+    fn set_effort_floor(&mut self, scaled: u32) -> Result {
+        if scaled > power::FULL_EFFORT {
+            return Err(EINVAL);
+        }
+        power::EFFORT_FLOOR.store(scaled, Ordering::Relaxed);
+        self.apply_effort(0)
+    }
+
     fn apply_shared_effort(
         init: &initdata::InitData,
         state: &mut power::Effort,
@@ -1011,7 +1022,9 @@ impl Firmware {
     ) -> Result {
         // The performance-controller demand follows the requested effort; the firmware is
         // given, and the state records, the published value (InitData::submission_effort).
-        let published = init.submission_effort(effort, state.waited(), state.bound());
+        let published = init
+            .submission_effort(effort, state.waited(), state.bound())
+            .max(power::effort_floor());
         port.set_effort_full(effort == power::FULL_EFFORT);
         if state.applied() == published {
             // M5 maps region C read-only to the firmware: once confirmed, the word holds
@@ -1608,8 +1621,42 @@ pub(crate) struct Gpu {
     _capacity: Pin<KBox<kernel::debugfs::File<capacity::View>>>,
     _reports: Pin<KBox<kernel::debugfs::File<reports::View>>>,
     _power: Pin<KBox<kernel::debugfs::File<reports::PowerView>>>,
+    _effort_floor: Pin<KBox<kernel::debugfs::File<Arc<Shared>>>>,
     _firmware_log: Pin<KBox<kernel::debugfs::File<reports::FirmwareLogView>>>,
     _hardware_data: Pin<KBox<kernel::debugfs::File<reports::HardwareDataView>>>,
+}
+
+/// The `aurora-g17/effort_floor` file contents.
+fn effort_floor_show(shared: &Arc<Shared>, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    let state = shared.state.lock();
+    let effort = state
+        .as_deref()
+        .and_then(|firmware| firmware.init.effort().ok())
+        .unwrap_or(0);
+    writeln!(
+        f,
+        "effort_floor {:#x} published_effort {:#x} (write 1..={:#x}, 0 releases)",
+        power::effort_floor(),
+        effort,
+        power::FULL_EFFORT
+    )
+}
+
+/// The `aurora-g17/effort_floor` knob: the minimum effort every published
+/// effort update clamps up to while nonzero, in raw effort units
+/// ([`power::FULL_EFFORT`] holds maximum performance). `0` releases the floor.
+fn effort_floor_write(
+    shared: &Arc<Shared>,
+    reader: &mut kernel::uaccess::UserSliceReader,
+) -> Result {
+    let mut buf = [0u8; 16];
+    let len = reader.len().min(buf.len());
+    reader.read_slice(&mut buf[..len])?;
+    let text = core::str::from_utf8(&buf[..len]).map_err(|_| EINVAL)?;
+    let scaled = text.trim().parse::<u32>().map_err(|_| EINVAL)?;
+    let mut state = shared.state.lock();
+    let firmware = state.as_deref_mut().ok_or(ENODEV)?;
+    firmware.set_effort_floor(scaled)
 }
 
 impl Gpu {
@@ -1829,6 +1876,15 @@ impl Gpu {
             directory.read_only_file(c"power", reports::PowerView(shared.clone())),
             GFP_KERNEL,
         )?;
+        let effort_floor = KBox::pin_init(
+            directory.read_write_callback_file(
+                c"effort_floor",
+                shared.clone(),
+                &effort_floor_show,
+                &effort_floor_write,
+            ),
+            GFP_KERNEL,
+        )?;
         let firmware_log = KBox::pin_init(
             directory.read_only_file(c"firmware_log", reports::FirmwareLogView(shared.clone())),
             GFP_KERNEL,
@@ -1857,6 +1913,7 @@ impl Gpu {
                 _capacity: capacity,
                 _reports: reports,
                 _power: power,
+                _effort_floor: effort_floor,
                 _firmware_log: firmware_log,
                 _hardware_data: hardware_data,
             },
