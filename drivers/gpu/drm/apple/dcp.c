@@ -1376,6 +1376,22 @@ bool dcp_firmware_metadata_current(struct apple_dcp *dcp, u64 generation)
 	return valid;
 }
 
+/* Whether the sink the firmware describes now is a Studio Display. */
+bool dcp_firmware_metadata_studio_display(struct apple_dcp *dcp)
+{
+	unsigned long flags;
+	bool studio;
+
+	if (!dcp_firmware_metadata_enabled(dcp))
+		return false;
+	spin_lock_irqsave(&dcp->metadata.lock, flags);
+	studio = dcp->metadata.attributes_valid &&
+		 dcp_metadata_matches(&dcp->metadata.epoch, dcp->metadata.attributes_ticket) &&
+		 dcp_metadata_is_studio_display(&dcp->metadata.attributes);
+	spin_unlock_irqrestore(&dcp->metadata.lock, flags);
+	return studio;
+}
+
 const struct drm_edid *dcp_firmware_edid(struct apple_dcp *dcp, u64 *generation,
 					 u32 *defaults)
 {
@@ -4437,6 +4453,14 @@ int dcp_dptx_disconnect_oob(struct platform_device *pdev, u32 port)
 		dev_info(dcp->dev, "pair stopped before the HPD low\n");
 
 	disconnected_hpd_event(dcp->connector);
+
+	/*
+	 * Userspace has been told; make sure the CRTC comes back even when it
+	 * does not act, or the next port routed to this pipeline is rejected
+	 * by the atomic helper's clone check and stays dark.
+	 */
+	if (dcp->connector)
+		apple_connector_queue_release_crtc(dcp->connector);
 
 	if (dcp->avep)
 		av_service_disconnect(dcp);
