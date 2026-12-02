@@ -480,6 +480,10 @@ fn is_sparse_tile(flags: GpuVaFlags) -> bool {
     u32::from(flags) & GPUVA_SPARSE_TILE != 0
 }
 
+/// GPUVA bound with `DRM_ASAHI_BIND_CACHED`: its leaves are GPU-cached, so
+/// dropping them takes the uncached downgrade first.
+pub(crate) const GPUVA_CACHED: u32 = GPUVA_SPARSE_TILE << 1;
+
 /// Exec-locked access to the [`VmInner`] of a GPUVM.
 ///
 /// `GpuVm::exec_lock()` returns a `GpuVmExec`; this guard gives direct access to the driver data
@@ -970,6 +974,23 @@ impl gpuvm::DriverGpuVm for VmInner {
             self.page_table
                 .discard_partial_map(unmap_start..unmap_end)?;
         } else {
+            // A cached (DRM_ASAHI_BIND_CACHED) VA drops the hole's GPU-cached
+            // leaves through the uncached downgrade before unmapping;
+            // surviving pieces keep `orig_prot`.
+            if orig_prot.is_gpu_cached() {
+                if self
+                    .page_table
+                    .reprot_pages(unmap_start..unmap_end, orig_prot.as_uncached())
+                    .is_err()
+                {
+                    dev_err!(
+                        self.dev.as_ref(),
+                        "MMU: cached downgrade {:#x}:{:#x} failed\n",
+                        unmap_start,
+                        unmap_end
+                    );
+                }
+            }
             self.page_table.unmap_pages(unmap_start..unmap_end)?;
         }
 
@@ -1061,6 +1082,24 @@ impl VmInner {
             self.page_table
                 .discard_partial_map(va.addr()..(va.addr() + va.length()))?;
         } else {
+            // A cached (DRM_ASAHI_BIND_CACHED) VA drops its GPU-cached leaves
+            // through the uncached downgrade before they are unmapped — the
+            // same teardown `remap_uncached_only` gives kernel mappings.
+            if u32::from(va.flags()) & GPUVA_CACHED != 0 {
+                let prot = va.data().prot.unwrap_or(PROT_GPU_SHARED_RW);
+                if self
+                    .page_table
+                    .reprot_pages(va.addr()..(va.addr() + va.length()), prot.as_uncached())
+                    .is_err()
+                {
+                    dev_err!(
+                        self.dev.as_ref(),
+                        "MMU: cached downgrade {:#x}:{:#x} failed\n",
+                        va.addr(),
+                        va.length()
+                    );
+                }
+            }
             self.page_table
                 .unmap_pages(va.addr()..(va.addr() + va.length()))?;
         }
@@ -3236,6 +3275,8 @@ impl Vm {
 
         let (flags, gem_range) = if single_page {
             ((GpuVaFlag::REPEAT).into(), UAT_PGSZ as u32)
+        } else if prot.is_gpu_cached() {
+            (GpuVaFlags::from(GPUVA_CACHED), 0u32)
         } else {
             (GpuVaFlags::empty(), 0u32)
         };
@@ -3366,6 +3407,17 @@ impl Vm {
         }
         ret?;
         Ok(KernelMapping(ManuallyDrop::new(node)))
+    }
+
+    /// Whether this VM's firmware qualifies cached user binds
+    /// (`DRM_ASAHI_BIND_CACHED`). On T8152 (module 1134, `is_no_peer`) the
+    /// PTEs are downgraded to uncached before unmap — the same teardown
+    /// `remap_uncached_only` gives kernel mappings — and no firmware
+    /// cache-flush channel is armed, so the flag is refused elsewhere.
+    pub(crate) fn cached_user_binds(&self) -> bool {
+        // An adopted VM carries no qualified teardown for cached mappings at
+        // all (the Drop path retains them), so the flag stays refused there.
+        self.uat_inner.firmware.is_no_peer() && !self.uat_inner.m4_adopted
     }
 
     /// Unmap everything in an address range.
