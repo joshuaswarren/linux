@@ -29,6 +29,9 @@ struct dcp_display_metadata {
 #define DCP_METADATA_DEFAULT_SERIAL	BIT(4)
 #define DCP_METADATA_DEFAULT_TIMING	BIT(5)
 
+/* Whether the firmware names this sink as a Studio Display (see the .c for which). */
+bool dcp_metadata_is_studio_display(const struct dcp_display_metadata *metadata);
+
 /* Calibrated target named by the boot-populated raw ADT. */
 enum dcp_panel_gamut {
 	DCP_PANEL_GAMUT_UNSPECIFIED,
