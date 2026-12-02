@@ -891,3 +891,13 @@
 		};
 	};
 };
+
+/*
+ * The candidate kernel's DCP driver needs the internal panel's ADT disp0 clock-ids when the
+ * loader hands the panel over (it adds "clocks" then); without them dcp_firmware_clocks_v27()
+ * returns -EINVAL. Same values as t6050-k114-k116-display.dtsi in the candidate tree.
+ */
+&dcp {
+	apple,clock-ids = <361 458>;
+	apple,panel-video-open-delay-us = <10000>;
+};
