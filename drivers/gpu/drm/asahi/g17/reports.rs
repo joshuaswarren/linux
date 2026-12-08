@@ -116,7 +116,27 @@ fn write_power(
     writeln!(f, "power_management=firmware sampled_ns={} core_power={:#x} cores_powered={} host_hold={} idle_hold_ms={}",
         super::now_ns(), core_power, core_power & 0xf != 0, firmware.hold.active(),
         super::power::idle_hold_ms())?;
-    firmware.port.write_power(f)
+    firmware.port.write_power(f)?;
+    // M1MD/G17 audit: the M5 core pstate sits at the base state with the
+    // full-effort floor published (effort_full=true throughout), so the
+    // firmware is not following the floor. The Region C slot it lives in
+    // (m5::power::EFFORT = 0xe8) is in an Evidence::Inferred layout band;
+    // dump the band so idle-versus-loaded samples locate the field the
+    // firmware actually follows, plus the perf ladder the initdata gave it.
+    if firmware.init.is_m5_session() {
+        writeln!(f, "region_c_dump base=0x0 stride=4")?;
+        for offset in (0xc0usize..=0x120usize).step_by(4) {
+            let value = firmware.init.region_c_word(offset).unwrap_or(u32::MAX);
+            let tag = match offset {
+                super::fw::m5::power::EFFORT => " effort",
+                super::fw::m5::power::EFFORT_OVERRIDE => " effort_override",
+                _ => "",
+            };
+            writeln!(f, "region_c[{:#x}]={:#010x}{}", offset, value, tag)?;
+        }
+        writeln!(f, "perf_ladder states=14 top_hz=1620000000 floor_hz=486000000")?;
+    }
+    Ok(())
 }
 
 /// Actual firmware-managed core gating, separate from generic Linux runtime PM.
