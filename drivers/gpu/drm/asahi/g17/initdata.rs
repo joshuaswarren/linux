@@ -1701,6 +1701,32 @@ impl InitData {
             .load(Ordering::Relaxed))
     }
 
+    /// Read one Region C word for the debugfs firmware dump. The M5 Region C
+    /// layout bands around the effort floor (`m5::power::EFFORT`, 0xe8) are
+    /// `Evidence::Inferred` (`COMMON26_HW_DATA_BANDS`), so dumping them idle
+    /// versus loaded locates the field the firmware actually follows. Region C
+    /// is mapped write-back, so the line is cleaned and invalidated first:
+    /// a plain load could return the host's cached copy and hide a firmware
+    /// write, the exact movement the dump exists to show.
+    pub(super) fn region_c_word(&self, offset: usize) -> Result<u32> {
+        let region = self.object(self.region_c)?;
+        let word = region.word(offset)?;
+        let line = region.pointer(offset, 4)?;
+        // SAFETY: line points into the retained kernel mapping. Clean-and-invalidate (not
+        // invalidate alone) writes back any host-dirty data on the line, such as an effort
+        // store publish_effort has not cleaned yet, before the next load refetches it.
+        unsafe {
+            core::arch::asm!("dc civac, {line}", "dsb sy", line = in(reg) line,
+            options(nostack, preserves_flags))
+        };
+        Ok(word.load(Ordering::Relaxed))
+    }
+
+    /// Whether this session drives an M5 firmware graph.
+    pub(super) fn is_m5_session(&self) -> bool {
+        self.m5
+    }
+
     /// The GPU's operating points: `count` of them, each with one voltage cell for the whole
     /// GPU or one per cluster.
     pub(super) fn opps(
