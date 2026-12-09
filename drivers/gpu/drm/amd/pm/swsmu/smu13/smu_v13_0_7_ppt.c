@@ -1949,6 +1949,112 @@ static int smu_v13_0_7_od_edit_dpm_table(struct smu_context *smu,
 	return ret;
 }
 
+/*
+ * On some SMU 13.0.7 parts (Navi33 observed behind a USB4 PCIe tunnel,
+ * smc_fw 82.97.0, fw if 0x40) PMFW parks UCLK at a low DPM level under
+ * sustained memory load and silently ignores the soft limits that the
+ * same message path applies successfully to GFXCLK. Three firmware-side
+ * mechanisms can hold the memory clock below the requested level:
+ *
+ *  - the WBRF uclk shadow clock, enabled at init on this firmware
+ *    (smc_fw_version > 0x00524600), which bypasses the DPM-controlled
+ *    uclk while engaged;
+ *  - DS_UCLK deep sleep, which can hold uclk at a low level when the
+ *    memory activity inputs never report demand;
+ *  - the soft-limit governor discretion itself, which only a hard
+ *    floor can override.
+ *
+ * An explicit pin below the full DPM range therefore escalates:
+ * disengage the shadow clock, lift DS_UCLK, and set the hard floor.
+ * A write covering the whole DPM table undoes all of it again.
+ */
+static int smu_v13_0_7_uclk_force_levels(struct smu_context *smu,
+					 uint32_t soft_min_level,
+					 uint32_t soft_max_level,
+					 uint32_t min_freq,
+					 uint32_t max_freq)
+{
+	struct smu_dpm_context *smu_dpm = &smu->smu_dpm;
+	struct smu_13_0_dpm_context *dpm_context = smu_dpm->dpm_context;
+	struct smu_dpm_table *uclk_table = &dpm_context->dpm_tables.uclk_table;
+	struct amdgpu_device *adev = smu->adev;
+	bool full_range = (soft_min_level == 0 &&
+			   soft_max_level == uclk_table->count - 1);
+	bool ds_uclk;
+	uint32_t param;
+	int clk_id, ret = 0;
+
+	clk_id = smu_cmn_to_asic_specific_index(smu,
+						CMN2ASIC_MAPPING_CLK,
+						SMU_UCLK);
+	if (clk_id < 0)
+		return clk_id;
+
+	if (full_range) {
+		param = (clk_id << 16) |
+			(SMU_DPM_TABLE_MIN(uclk_table) & 0xffff);
+		ret = smu_cmn_send_smc_msg_with_param(smu,
+						      SMU_MSG_SetHardMinByFreq,
+						      param, NULL);
+		if (ret)
+			dev_warn(adev->dev,
+				 "uclk hard floor release failed: %d\n", ret);
+
+		ret = smu_cmn_feature_set_enabled(smu,
+						  SMU_FEATURE_DS_UCLK_BIT, true);
+		if (ret)
+			dev_warn(adev->dev,
+				 "DS_UCLK re-enable failed: %d\n", ret);
+
+		if (smu->wbrf_supported) {
+			ret = smu_v13_0_enable_uclk_shadow(smu, true);
+			if (ret)
+				dev_warn(adev->dev,
+					 "uclk shadow re-enable failed: %d\n",
+					 ret);
+		}
+
+		return 0;
+	}
+
+	if (smu->wbrf_supported) {
+		ret = smu_v13_0_enable_uclk_shadow(smu, false);
+		if (ret)
+			dev_warn(adev->dev,
+				 "uclk shadow disable failed: %d\n", ret);
+	}
+
+	ds_uclk = smu_cmn_feature_is_enabled(smu, SMU_FEATURE_DS_UCLK_BIT);
+	if (ds_uclk) {
+		ret = smu_cmn_feature_set_enabled(smu,
+						  SMU_FEATURE_DS_UCLK_BIT,
+						  false);
+		if (ret)
+			dev_warn(adev->dev,
+				 "DS_UCLK disable failed: %d\n", ret);
+	}
+
+	if (min_freq > SMU_DPM_TABLE_MIN(uclk_table)) {
+		param = (clk_id << 16) | (min_freq & 0xffff);
+		ret = smu_cmn_send_smc_msg_with_param(smu,
+						      SMU_MSG_SetHardMinByFreq,
+						      param, NULL);
+		if (ret)
+			dev_warn(adev->dev,
+				 "uclk hard floor set to %u MHz failed: %d\n",
+				 min_freq, ret);
+	}
+
+	dev_info(adev->dev,
+		 "uclk force: soft [%u-%u] MHz, hard min %u MHz, "
+		 "shadow %s, DS_UCLK %s\n",
+		 min_freq, max_freq, min_freq,
+		 smu->wbrf_supported ? "off" : "n/a",
+		 ds_uclk ? "off" : "already off");
+
+	return ret;
+}
+
 static int smu_v13_0_7_force_clk_levels(struct smu_context *smu,
 					enum smu_clk_type clk_type,
 					uint32_t mask)
@@ -2019,6 +2125,15 @@ static int smu_v13_0_7_force_clk_levels(struct smu_context *smu,
 							    min_freq,
 							    max_freq,
 							    false);
+		if (ret)
+			break;
+
+		if (clk_type == SMU_MCLK || clk_type == SMU_UCLK)
+			ret = smu_v13_0_7_uclk_force_levels(smu,
+							    soft_min_level,
+							    soft_max_level,
+							    min_freq,
+							    max_freq);
 		break;
 	case SMU_DCEFCLK:
 	case SMU_PCIE:
