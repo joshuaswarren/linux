@@ -122,7 +122,7 @@ fn write_power(
     // firmware is not following the floor. The Region C slot it lives in
     // (m5::power::EFFORT = 0xe8) is in an Evidence::Inferred layout band;
     // dump the band so idle-versus-loaded samples locate the field the
-    // firmware actually follows, plus the perf ladder the initdata gave it.
+    // firmware actually follows.
     if firmware.init.is_m5_session() {
         writeln!(f, "region_c_dump base=0x0 stride=4")?;
         for offset in (0xc0usize..=0x120usize).step_by(4) {
@@ -134,7 +134,6 @@ fn write_power(
             };
             writeln!(f, "region_c[{:#x}]={:#010x}{}", offset, value, tag)?;
         }
-        writeln!(f, "perf_ladder states=14 top_hz=1620000000 floor_hz=486000000")?;
     }
     Ok(())
 }
