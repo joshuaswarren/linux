@@ -57,6 +57,21 @@
 		#size-cells = <2>;
 		ranges;
 		/* To be filled by loader */
+
+		/* Filled and enabled by the loader, as on the J616s. */
+		ane_fw_text: ane-firmware-text@0 {
+			compatible = "apple,asc-mem";
+			reg = <0 0 0 0>;
+			no-map;
+			status = "disabled";
+		};
+
+		ane_fw_data: ane-firmware-data@0 {
+			compatible = "apple,asc-mem";
+			reg = <0 0 0 0>;
+			no-map;
+			status = "disabled";
+		};
 	};
 
 	memory@800000000 {

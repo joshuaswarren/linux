@@ -346,6 +346,8 @@
 		power-domains = <&ps_ane_sys>, <&ps_ane_cpu>, <&ps_ane_mpm>,
 				<&ps_ane_td>, <&ps_ane_base>;
 		apple,ane-type = <0x100>;
+		memory-region = <&ane_fw_text>, <&ane_fw_data>;
+		memory-region-names = "firmware-text", "firmware-data";
 		apple,firmware-preloaded;
 		/* ADT dapf-instance-0: inclusive CPU addresses, in record order. */
 		apple,dapf-ranges = /bits/ 64 <0x48d668000 0x48d668003>,
