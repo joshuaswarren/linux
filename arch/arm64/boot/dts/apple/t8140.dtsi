@@ -2308,6 +2308,7 @@
 				     <AIC_IRQ 668 IRQ_TYPE_LEVEL_HIGH>;
 			iommus = <&ane_dart0 0>, <&ane_dart1 0>, <&ane_dart2 0>;
 			power-domains = <&ps_ane_sys>;
+			apple,ane-type = <0x200>;
 			memory-region = <&ane_fw_text>, <&ane_fw_data>;
 			memory-region-names = "firmware-text", "firmware-data";
 			apple,firmware-preloaded;
