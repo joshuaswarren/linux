@@ -1,6 +1,35 @@
 // SPDX-License-Identifier: GPL-2.0+ OR MIT
 /* Additional T8132 hardware interfaces. Keep unclaimed engines disabled. */
 
+/ {
+	reserved-memory {
+		/*
+		 * iBoot preloads the personalized ANE firmware before the kernel
+		 * runs: TEXT 0xc0000 bytes and DATA 0x2ac000 on 26.6.2 (25G83),
+		 * 0xbc000 and 0x2b0000 on 27.2 (26B123), from the ADT
+		 * /arm-io/ane segment-ranges. The boot loader fills these two
+		 * nodes from that boot's ADT, renames each to its physical
+		 * address and enables it, together with /chosen/apple,ane-cold-boot.
+		 * Left disabled, the ANE driver does not start the engine.
+		 * Allocating replacement memory would lose the personalized
+		 * preload; neither segment may be reclaimed before reboot.
+		 */
+		ane_fw_text: ane-firmware-text@0 {
+			compatible = "apple,asc-mem";
+			reg = <0 0 0 0>;
+			no-map;
+			status = "disabled";
+		};
+
+		ane_fw_data: ane-firmware-data@0 {
+			compatible = "apple,asc-mem";
+			reg = <0 0 0 0>;
+			no-map;
+			status = "disabled";
+		};
+	};
+};
+
 &soc {
 	dart_scaler0: iommu@505260000 {
 		compatible = "apple,t8132-dart", "apple,t8110-dart";
@@ -351,6 +380,8 @@
 				    /bits/ 64 <0x302668000 0x302668003>;
 		/* Default layout; the loader supplies per-boot physical reservations. */
 		apple,firmware-iovas = /bits/ 64 <0x10000000000 0x100000c0000>;
+		memory-region = <&ane_fw_text>, <&ane_fw_data>;
+		memory-region-names = "firmware-text", "firmware-data";
 		status = "okay";
 	};
 
