@@ -56,6 +56,29 @@
 		#address-cells = <2>;
 		#size-cells = <2>;
 		ranges;
+
+		/*
+		 * The ANE firmware preload. The loader must fill reg from the
+		 * ADT ANE node segment-ranges, rename each node to its
+		 * physical address and enable it, together with
+		 * /chosen/apple,ane-cold-boot. Left disabled, the ANE driver
+		 * does not start the engine. Allocating replacement memory
+		 * would lose the personalized preload; neither segment may
+		 * be reclaimed before reboot.
+		 */
+		ane_fw_text: ane-firmware-text@0 {
+			compatible = "apple,asc-mem";
+			reg = <0 0 0 0>;
+			no-map;
+			status = "disabled";
+		};
+
+		ane_fw_data: ane-firmware-data@0 {
+			compatible = "apple,asc-mem";
+			reg = <0 0 0 0>;
+			no-map;
+			status = "disabled";
+		};
 		/* To be filled by loader */
 	};
 
@@ -74,6 +97,16 @@
 
 &serial0 {
 	status = "okay";
+};
+
+/*
+ * Hand the preload reservations to the engine. The loader fills reg and
+ * enables both nodes; the driver cold-starts only on that hand-off (same
+ * contract as T604x and T8140).
+ */
+&ane {
+	memory-region = <&ane_fw_text>, <&ane_fw_data>;
+	memory-region-names = "firmware-text", "firmware-data";
 };
 
 /*
