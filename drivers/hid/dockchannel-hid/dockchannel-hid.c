@@ -183,6 +183,7 @@ struct dchid_iface {
 	/* Freezes the descriptor from queueing through successful registration. */
 	bool creating;
 	struct work_struct create_work;
+	struct work_struct reinit_work;
 
 	int index;
 	const char *name;
@@ -317,6 +318,7 @@ static ssize_t apple_layout_id_show(struct device *dev,
 static DEVICE_ATTR_RO(apple_layout_id);
 
 static void dchid_create_interface_work(struct work_struct *ws);
+static void dchid_reinit_work(struct work_struct *ws);
 
 static struct dchid_iface *
 dchid_get_interface(struct dockchannel_hid *dchid, int index, const char *name)
@@ -420,6 +422,7 @@ dchid_get_interface(struct dockchannel_hid *dchid, int index, const char *name)
 	mutex_init(&iface->out_mutex);
 	spin_lock_init(&iface->resp_lock);
 	INIT_WORK(&iface->create_work, dchid_create_interface_work);
+	INIT_WORK(&iface->reinit_work, dchid_reinit_work);
 	iface->wq = alloc_ordered_workqueue("dchid-%s", WQ_MEM_RECLAIM, iface->name);
 	if (!iface->wq)
 		goto err_put_node;
@@ -1074,6 +1077,14 @@ static int dchid_request_gpio(struct dchid_iface *iface)
 	return 0;
 }
 
+/* Only an interface with its own reset line may power-cycle it. */
+static bool dchid_iface_own_lines(struct dchid_iface *iface)
+{
+	return iface->power_method == DCHID_POWER_METHOD_2 &&
+	       !iface->firmware_managed_reset &&
+	       iface->reset != iface->dchid->afe_reset;
+}
+
 static int dchid_start_interface(struct dchid_iface *iface)
 {
 	void *fw;
@@ -1086,10 +1097,7 @@ static int dchid_start_interface(struct dchid_iface *iface)
 		return -EINPROGRESS;
 	}
 
-	/* Only an interface with its own reset line may power-cycle it. */
-	own_lines = iface->power_method == DCHID_POWER_METHOD_2 &&
-		    !iface->firmware_managed_reset &&
-		    iface->reset != iface->dchid->afe_reset;
+	own_lines = dchid_iface_own_lines(iface);
 
 	dev_dbg(iface->dchid->dev, "Starting interface %s\n", iface->name);
 
@@ -1283,6 +1291,41 @@ static void dchid_close(struct hid_device *hdev)
 	struct dchid_iface *iface = hdev->driver_data;
 
 	WRITE_ONCE(iface->open, false);
+}
+
+/*
+ * Re-run an own-line interface's bring-up: the same power cycle, firmware
+ * upload and ready wait that open() runs at boot, for a chip that stopped
+ * responding. The HID device stays registered, so an open user keeps its
+ * input device, and a failed attempt leaves the interface as it was.
+ */
+static int dchid_reinit_interface(struct dchid_iface *iface)
+{
+	struct dockchannel_hid *dchid = iface->dchid;
+	int ret;
+
+	/* A bring-up already in flight power-cycles the chip as well. */
+	if (iface->starting) {
+		dev_warn(dchid->dev, "%s: reinit skipped, bring-up in flight\n",
+			 iface->name);
+		return -EINPROGRESS;
+	}
+
+	reinit_completion(&iface->ready);
+	ret = dchid_start_interface(iface);
+	if (ret >= 0)
+		ret = dchid_wait_ready(iface, PM2_START_TIMEOUT_MS);
+	if (ret < 0)
+		dev_warn(dchid->dev, "%s: reinit failed: %d\n", iface->name, ret);
+	return ret;
+}
+
+static void dchid_reinit_work(struct work_struct *ws)
+{
+	struct dchid_iface *iface = container_of(ws, struct dchid_iface, reinit_work);
+
+	if (!READ_ONCE(iface->dchid->stopping))
+		dchid_reinit_interface(iface);
 }
 
 static int dchid_parse(struct hid_device *hdev)
@@ -2770,6 +2813,20 @@ static int dockchannel_hid_resume(struct device *dev)
 		err = hid_driver_resume(iface->hid);
 		if (!ret)
 			ret = err;
+	}
+
+	/*
+	 * An interface that owns its power and reset lines was running when
+	 * the system slept: re-run its bring-up on every wake, so a
+	 * sleep/wake cycle recovers a chip that stopped responding without
+	 * unregistering its HID device.
+	 */
+	for (i = 0; i < MAX_INTERFACES; i++) {
+		struct dchid_iface *iface = dchid->ifaces[i];
+
+		if (iface && iface->hid && completion_done(&iface->ready) &&
+		    dchid_iface_own_lines(iface))
+			queue_work(iface->wq, &iface->reinit_work);
 	}
 	return ret;
 }
