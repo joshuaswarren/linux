@@ -147,11 +147,13 @@ const struct ane_fw_platform ane_t8122_platform = {
  * engine idle.
  */
 const struct ane_fw_platform ane_t6030_platform = {
-	.soc = 0xc0,
+	.soc = 0x6030,
+	.ane_type = 0xc0,
 };
 
 const struct ane_fw_platform ane_t6031_platform = {
-	.soc = 0xe0,
+	.soc = 0x6031,
+	.ane_type = 0xe0,
 };
 
 /*
