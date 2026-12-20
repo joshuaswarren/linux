@@ -535,6 +535,8 @@ allOf:
                 - apple,t8122-ane
                 - apple,t8142-ane
                 - apple,t8132-ane
+                - apple,t6030-ane
+                - apple,t6031-ane
     then:
       properties:
         memory-region:
@@ -555,6 +557,7 @@ allOf:
               - apple,t6050-ane
               - apple,t8142-ane
               - apple,t8132-ane
+              - apple,t8122-ane
     then:
       properties:
         mboxes: false
@@ -581,8 +584,6 @@ allOf:
         power-domains:
           minItems: 5
           maxItems: 5
-        memory-region: false
-        memory-region-names: false
         apple,exclave-assigned: false
       required:
         - mboxes
@@ -888,31 +889,6 @@ examples:
                                 /bits/ 64 <0x3807273cc 0x3807273cf>,
                                 /bits/ 64 <0x302668000 0x302668003>;
             apple,firmware-iovas = /bits/ 64 <0x10000000000 0x100000c0000>;
-            status = "disabled";
-        };
-    };
-
-  - |
-    #include <dt-bindings/interrupt-controller/apple-aic.h>
-    #include <dt-bindings/interrupt-controller/irq.h>
-
-    soc {
-        #address-cells = <2>;
-        #size-cells = <2>;
-
-        ane@310000000 {
-            compatible = "apple,t8122-ane";
-            reg = <0x3 0x10000000 0x0 0x2000000>,
-                  <0x2 0xd0700000 0x0 0x18000>,
-                  <0x2 0xd0724000 0x0 0x4000>;
-            reg-names = "engine", "pmgr", "aux-0";
-            interrupt-parent = <&aic>;
-            interrupts = <AIC_IRQ 524 IRQ_TYPE_LEVEL_HIGH>;
-            iommus = <&ane_dart0 0>, <&ane_dart1 0>, <&ane_dart2 0>;
-            power-domains = <&ps_ane_sys>, <&ps_ane_cpu>, <&ps_ane_mpm>,
-                            <&ps_ane_td>, <&ps_ane_base>;
-            mboxes = <&ane_mbox>;
-            apple,ane-type = <0xb0>;
             status = "disabled";
         };
     };
