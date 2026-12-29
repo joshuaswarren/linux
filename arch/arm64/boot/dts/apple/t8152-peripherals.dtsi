@@ -784,3 +784,203 @@
 		status = "disabled";
 	};
 };
+
+&{/soc} {
+	/*
+	 * The Neural Engine's power chain: PMGR2 PSD service slots 30 and 31
+	 * (ADT /arm-io/ane power-gates), requested in this order.
+	 */
+	psd_ane0_cpu: power-controller@303a11e00 {
+		compatible = "apple,t8152-psd";
+		reg = <0x3 0x03a11e00 0x0 0x100>; /* slot 30 ANE0_CPU_BLOCKIN */
+		#power-domain-cells = <0>;
+		label = "ane0_cpu";
+		status = "disabled";
+	};
+
+	psd_ane0_sys: power-controller@303a11f00 {
+		compatible = "apple,t8152-psd";
+		reg = <0x3 0x03a11f00 0x0 0x100>; /* slot 31 ANE0_SYS_0 */
+		#power-domain-cells = <0>;
+		label = "ane0_sys";
+		status = "disabled";
+	};
+
+	/*
+	 * ANE DART (ADT /arm-io/dart-ane): dart,gen3, manual availability,
+	 * 16 streams, shared TLBI aperture at offset 0 and one AIC line
+	 * (ADT 789) for all four instances (TRAD names LLT, BRD, BRD, BWR).
+	 * The DAPF instance at 0x419810000 is not described. Each instance
+	 * carries its ADT dart-tunables-instance-N records, which the cold
+	 * Gen3 setup applies; stream 0 is the ADT mapper-ane stream, while
+	 * mapper-ane-mpm (stream 11) stays out until its traffic is known.
+	 */
+	dart_ane0: iommu@419800000 {
+		compatible = "apple,t8152-ane-dart";
+		reg = <0x4 0x19800000 0x0 0xc000>,
+		      <0x2 0x00000000 0x0 0x10>;
+		reg-names = "dart", "tlbi";
+		interrupts = <AIC_IRQ 789 IRQ_TYPE_LEVEL_HIGH>;
+		#iommu-cells = <1>;
+		power-domains = <&psd_ane0_cpu>, <&psd_ane0_sys>;
+		/* ADT vm-base 0x10000000000, vm-size 0x30000000000 */
+		apple,dma-range = /bits/ 64 <0x10000000000 0x30000000000>;
+		/* ADT dart-tunables-instance-0 as (offset, mask, value) */
+		apple,tunable = <0x20c 0x80000121 0x80000121>,
+				<0x220 0x00000f0f 0x00000f0f>,
+				<0x224 0x0000ffff 0x00000909>,
+				<0x300 0x00001f31 0x00000001>,
+				<0x308 0x3ffffffc 0x10000000>,
+				<0x310 0x3ffffffc 0x3ffffffc>,
+				<0x4600 0x00000002 0x00000002>;
+		status = "disabled";
+	};
+
+	dart_ane1: iommu@419820000 {
+		compatible = "apple,t8152-ane-dart";
+		reg = <0x4 0x19820000 0x0 0xc000>,
+		      <0x2 0x00000000 0x0 0x10>;
+		reg-names = "dart", "tlbi";
+		interrupts = <AIC_IRQ 789 IRQ_TYPE_LEVEL_HIGH>;
+		#iommu-cells = <1>;
+		power-domains = <&psd_ane0_cpu>, <&psd_ane0_sys>;
+		apple,dma-range = /bits/ 64 <0x10000000000 0x30000000000>;
+		/* ADT dart-tunables-instance-1 as (offset, mask, value) */
+		apple,tunable = <0x20c 0x80000121 0x80000121>,
+				<0x220 0x00000f0f 0x00000f0f>,
+				<0x224 0x0000ffff 0x00000909>,
+				<0x300 0x00001f31 0x00000001>,
+				<0x308 0x3ffffffc 0x10000000>,
+				<0x310 0x3ffffffc 0x3ffffffc>,
+				<0x800 0x000f007f 0x00050000>,
+				<0x804 0x000f007f 0x00050000>,
+				<0x808 0x000f007f 0x00050020>,
+				<0x80c 0x000f007f 0x00050020>,
+				<0x810 0x000f007f 0x00010040>,
+				<0x814 0x000f007f 0x00010040>,
+				<0x818 0x000f007f 0x00010042>,
+				<0x81c 0x000f007f 0x00010042>,
+				<0x820 0x000f007f 0x00010042>,
+				<0x824 0x000f007f 0x00010042>,
+				<0x828 0x000f007f 0x00010042>,
+				<0x82c 0x000f007f 0x00010042>,
+				<0x830 0x000f007f 0x00010042>,
+				<0x834 0x000f007f 0x00010042>,
+				<0x838 0x000f007f 0x00010042>,
+				<0x83c 0x000f007f 0x00010042>,
+				<0x4600 0x00000002 0x00000002>,
+				<0x4708 0x3ffffffc 0x104d8020>,
+				<0x4718 0x3ffffffc 0x3a8ba840>,
+				<0x4728 0x3ffffffc 0x1af34080>,
+				<0x4738 0x3ffffffc 0x1985d100>,
+				<0x4748 0x3ffffffc 0x3cefea00>,
+				<0x4758 0x3ffffffc 0x02123400>;
+		status = "disabled";
+	};
+
+	dart_ane2: iommu@419840000 {
+		compatible = "apple,t8152-ane-dart";
+		reg = <0x4 0x19840000 0x0 0xc000>,
+		      <0x2 0x00000000 0x0 0x10>;
+		reg-names = "dart", "tlbi";
+		interrupts = <AIC_IRQ 789 IRQ_TYPE_LEVEL_HIGH>;
+		#iommu-cells = <1>;
+		power-domains = <&psd_ane0_cpu>, <&psd_ane0_sys>;
+		apple,dma-range = /bits/ 64 <0x10000000000 0x30000000000>;
+		/* ADT dart-tunables-instance-2 as (offset, mask, value) */
+		apple,tunable = <0x20c 0x80000121 0x80000121>,
+				<0x220 0x00000f0f 0x00000f0f>,
+				<0x224 0x0000ffff 0x00000909>,
+				<0x300 0x00001f31 0x00000001>,
+				<0x308 0x3ffffffc 0x10000000>,
+				<0x310 0x3ffffffc 0x3ffffffc>,
+				<0x800 0x000f007f 0x00050000>,
+				<0x804 0x000f007f 0x00050000>,
+				<0x808 0x000f007f 0x00050020>,
+				<0x80c 0x000f007f 0x00050020>,
+				<0x810 0x000f007f 0x00010040>,
+				<0x814 0x000f007f 0x00010040>,
+				<0x818 0x000f007f 0x00010042>,
+				<0x81c 0x000f007f 0x00010042>,
+				<0x820 0x000f007f 0x00010042>,
+				<0x824 0x000f007f 0x00010042>,
+				<0x828 0x000f007f 0x00010042>,
+				<0x82c 0x000f007f 0x00010042>,
+				<0x830 0x000f007f 0x00010042>,
+				<0x834 0x000f007f 0x00010042>,
+				<0x838 0x000f007f 0x00010042>,
+				<0x83c 0x000f007f 0x00010042>,
+				<0x4600 0x00000002 0x00000002>,
+				<0x4708 0x3ffffffc 0x104d8020>,
+				<0x4718 0x3ffffffc 0x3a8ba840>,
+				<0x4728 0x3ffffffc 0x1af34080>,
+				<0x4738 0x3ffffffc 0x1985d100>,
+				<0x4748 0x3ffffffc 0x3cefea00>,
+				<0x4758 0x3ffffffc 0x02123400>;
+		status = "disabled";
+	};
+
+	dart_ane3: iommu@419860000 {
+		compatible = "apple,t8152-ane-dart";
+		reg = <0x4 0x19860000 0x0 0xc000>,
+		      <0x2 0x00000000 0x0 0x10>;
+		reg-names = "dart", "tlbi";
+		interrupts = <AIC_IRQ 789 IRQ_TYPE_LEVEL_HIGH>;
+		#iommu-cells = <1>;
+		power-domains = <&psd_ane0_cpu>, <&psd_ane0_sys>;
+		apple,dma-range = /bits/ 64 <0x10000000000 0x30000000000>;
+		/* ADT dart-tunables-instance-3 as (offset, mask, value) */
+		apple,tunable = <0x20c 0x80000121 0x80000121>,
+				<0x220 0x00000f0f 0x00000f0f>,
+				<0x224 0x0000ffff 0x00000909>,
+				<0x300 0x00001f31 0x00000001>,
+				<0x308 0x3ffffffc 0x10000000>,
+				<0x310 0x3ffffffc 0x3ffffffc>,
+				<0x800 0x000f003f 0x00050000>,
+				<0x804 0x000f003f 0x00050000>,
+				<0x808 0x000f003f 0x00010020>,
+				<0x80c 0x000f003f 0x00010020>,
+				<0x810 0x000f003f 0x00010020>,
+				<0x814 0x000f003f 0x00010020>,
+				<0x818 0x000f003f 0x00010020>,
+				<0x81c 0x000f003f 0x00010020>,
+				<0x820 0x000f003f 0x00010020>,
+				<0x824 0x000f003f 0x00010020>,
+				<0x828 0x000f003f 0x00010020>,
+				<0x82c 0x000f003f 0x00010020>,
+				<0x830 0x000f003f 0x00010020>,
+				<0x834 0x000f003f 0x00010020>,
+				<0x838 0x000f003f 0x00010020>,
+				<0x83c 0x000f003f 0x00010020>,
+				<0x4600 0x00000002 0x00000002>,
+				<0x4708 0x3ffffffc 0x104d8020>,
+				<0x4718 0x3ffffffc 0x3a8ba840>,
+				<0x4728 0x3ffffffc 0x1af34080>,
+				<0x4738 0x3ffffffc 0x1985d100>,
+				<0x4748 0x3ffffffc 0x3cefea00>;
+		status = "disabled";
+	};
+
+	/*
+	 * ADT /arm-io/ane: ASC wrapper, IORVBAR, the Postoffice mailboxes and
+	 * the two PSD slot windows (which psd_ane0_cpu/psd_ane0_sys also
+	 * describe as power domains).
+	 */
+	ane0: ane@419600000 {
+		compatible = "apple,t8152-ane";
+		reg = <0x4 0x19600000 0x0 0x74000>,
+		      <0x4 0x19050000 0x0 0x4000>,
+		      <0x3 0x16000000 0x0 0x1c000>,
+		      <0x3 0x03a11e00 0x0 0x100>,
+		      <0x3 0x03a11f00 0x0 0x100>;
+		reg-names = "asc", "rvbar", "mbox", "psd0", "psd1";
+		apple,ane-type = <784>;
+		msgbox-mailbox-num = <12>;
+		msgbox-using-postoffice;
+		interrupts = <AIC_IRQ 789 IRQ_TYPE_LEVEL_HIGH>;
+		iommus = <&dart_ane0 0>, <&dart_ane1 0>, <&dart_ane2 0>,
+			 <&dart_ane3 0>;
+		power-domains = <&psd_ane0_cpu>, <&psd_ane0_sys>;
+		status = "disabled";
+	};
+};

@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: GPL-2.0+ OR MIT
+/*
+ * J873: the Neural Engine (described in t8152-peripherals.dtsi). Enables
+ * its two PMGR2 PSD service slots, the four Gen3 ANE DART instances and
+ * the ANE node itself. There is no preloaded firmware reservation on this
+ * bring-up profile, so the node carries no memory-region.
+ */
+
+&psd_ane0_cpu {
+	status = "okay";
+};
+
+&psd_ane0_sys {
+	status = "okay";
+};
+
+&dart_ane0 {
+	status = "okay";
+};
+
+&dart_ane1 {
+	status = "okay";
+};
+
+&dart_ane2 {
+	status = "okay";
+};
+
+&dart_ane3 {
+	status = "okay";
+};
+
+&ane0 {
+	status = "okay";
+};

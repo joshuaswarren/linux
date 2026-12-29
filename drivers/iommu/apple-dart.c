@@ -5661,6 +5661,7 @@ static int apple_dart_probe(struct platform_device *pdev)
 					     "usb4-pcie-tunnel-");
 	bool j713_display, j713_dcpext, j713_dispext, j713_radio;
 	bool cold_avd = of_device_is_compatible(dev->of_node, "apple,t8152-avd-dart");
+	bool cold_ane_g3 = of_device_is_compatible(dev->of_node, "apple,t8152-ane-dart");
 
 	/*
 	 * The M4 internal display DARTs are live: DCP firmware (SID23)
@@ -5766,6 +5767,16 @@ static int apple_dart_probe(struct platform_device *pdev)
 	if (cold_avd) {
 		dart->cold_gen3 = true;
 		dart->cold_gen3_sids = 0x7;
+	}
+	/*
+	 * Stream 0 of each ANE instance, the one the engine's reads and
+	 * writes use (ADT mapper-ane). The ADT's second mapper,
+	 * mapper-ane-mpm on stream 11, stays out until its traffic is
+	 * known.
+	 */
+	if (cold_ane_g3) {
+		dart->cold_gen3 = true;
+		dart->cold_gen3_sids = 0x1;
 	}
 	if (of_device_is_compatible(dev->of_node, "apple,t8152-acio-dart")) {
 		dart->cold_gen3 = true;
@@ -6221,7 +6232,8 @@ params_done:
 		if (dart->cold_gen3 &&
 		    (dart->locked || dart->version != 0x300 || !dart->tunables ||
 		     (dart->cold_gen3_pcie ? (!tunneled || !dev->pm_domain) :
-		      cold_avd ? (dart->num_streams != 16 || !dev->pm_domain) :
+		      (cold_avd || cold_ane_g3) ?
+		      (dart->num_streams != 16 || !dev->pm_domain) :
 		      dart->num_streams != 32) ||
 		     (apple_dart_readl(dart, dart->hw->enable_streams) & dart->cold_gen3_sids))) {
 			ret = -EINVAL;
@@ -7669,6 +7681,7 @@ static const struct dev_pm_ops apple_dart_pm_ops = {
 static const struct of_device_id apple_dart_of_match[] = {
 	{ .compatible = "apple,t8152-dart-gen3", .data = &apple_dart_hw_gen3 },
 	{ .compatible = "apple,t8152-avd-dart", .data = &apple_dart_hw_gen3 },
+	{ .compatible = "apple,t8152-ane-dart", .data = &apple_dart_hw_gen3 },
 	{ .compatible = "apple,t8152-acio-dart", .data = &apple_dart_hw_gen3 },
 	{ .compatible = "apple,t8152-pciec-dart", .data = &apple_dart_hw_gen3 },
 	{ .compatible = "apple,t8103-dart", .data = &apple_dart_hw_t8103 },
